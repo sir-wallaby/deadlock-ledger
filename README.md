@@ -45,7 +45,7 @@ Steam Game Coordinator
         ▼
  gc-tap ──fetch──▶  match-history.json · rank-data.json · hero-mmr.json
         │
-        │  push.sh · systemd timer · every 10 min
+        │  push.sh · systemd watchdog · on game exit
         ▼
  deployment data dir  ──read-only mount──▶  /data/
         │
@@ -94,7 +94,7 @@ data model, and gotchas are in `deadlock-lwc/AGENTS.md`.
 ## Status
 
 - **Backend (`gc-tap`)** — stable. Fetches full match history, ranked state,
-  and per-hero MMR; publishes on a 10-minute timer.
+  and per-hero MMR; publishes when the game exits.
 - **Frontend (`deadlock-lwc`)** — initial. Live today: all-time Standard summary
   and the current ranked season (rank card, badge chart, hero-MMR strip, ranked
   hero table, recent matches). In progress: Brawl mode and per-match detail

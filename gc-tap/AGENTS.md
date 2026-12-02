@@ -54,7 +54,7 @@ The 5 ranked fields on `MatchOut` (`ranked_display_badge`, `ranked_delta`, `rank
 ```
 
 - The `rank` key (`CMsgMatchPlayerRankData` — see Per-match rank data) is present **only for ranked matches** and **only when the player was ranked** in the match; it is *omitted* (not `null`) otherwise, and unset fields inside it serialize as `null`. The frontend reads `p.rank || null` — preserve that.
-- `missing` is a **tombstone list**: match ids the GC answers `InvalidMatch`/`InvalidPermission` for (permanent). They are never retried and never stored as matches. Don't "clean" them out — they keep the pending set from re-hitting dead ids every run.
+- `missing` is a **tombstone list**: match ids the GC answers `InvalidMatch`/`InvalidPermission` for, or whose metadata file 404s on the CDN (both permanent). They are never retried and never stored as matches. Don't "clean" them out — they keep the pending set from re-hitting dead ids every run.
 - The file is **append-only by design** (new matches accumulate; nothing is ever removed). The frontend only ever looks up specific `match_id`s in it.
 - Downstream consumer: the `deadlock-lwc` container's "Match MMR" section (per-match MMR grid + rank ladder). Preserve the shape when changing output.
 
@@ -103,7 +103,7 @@ sniff magic bytes → zstd (recent matches) or bzip2 (old) despite the .bz2 exte
 - `replay_valid_through` is **not** a hard expiry: a beta-era file (valid_through 2026-05-06) still downloads today.
 - The vendored protos decode files from both eras — schema stable across a year of game versions.
 - Rate limit: `k_eResult_RateLimited` exists; the ecosystem caps ~40 salt fetches/account/day. The poller budgets for it: **up to `META_PER_RUN` (3) matches per run, newest-first, hard daily budget `META_DAILY_BUDGET` (40)** counted from stored entries with `fetched_at` ≥ today's UTC start — the file itself is the budget ledger, so the cap survives restarts. 500 ms between fetches.
-- **Failure handling (`MetaOutcome`):** `MatchInFlight`/`TooBusy`/`Timeout` → `NotReady` (transient — retried next run); `InvalidMatch`/`InvalidPermission` → `Missing` (permanent — pushed to `missing`, the run moves on); any other error stops the run (retried next run). A permanent failure must never wedge the backlog — that is why `Missing` exists instead of an `Err`.
+- **Failure handling (`MetaOutcome`):** `MatchInFlight`/`TooBusy`/`Timeout` → `NotReady` (transient — retried once in-run after a 45 s wait); `InvalidMatch`/`InvalidPermission` or a **404 on the metadata download** → `Missing` (permanent — pushed to `missing`, the run moves on); any other error stops the run (retried next run). A permanent failure must never wedge the backlog — that is why `Missing` exists instead of an `Err`. The in-run retry exists because the sync fires at game exit, when the freshest match may not be final yet.
 - **`check` consumes the budget too**: it runs the same `fetch_match_meta` with `write=false` (dry run — no file write), but the 9167 + CDN requests are real. The budget ledger is the *stored* file, which check never writes — so a check's fetches are **not** recorded, and the next `fetch` re-fetches the same matches (double-spending the budget for them). At steady state (backlog drained by a `fetch`) both are no-ops.
 
 **`CMsgMatchMetaDataContents`** (common:539) — what each file holds (~40–230 KB compressed):
@@ -133,9 +133,28 @@ sniff magic bytes → zstd (recent matches) or bzip2 (old) despite the .bz2 exte
 
 `./push.sh` (repo root): runs the release binary's `fetch`, then pushes all four data files to host `wtaylor-deb` at `~/deadlock-lwc-data/` (which the `deadlock-lwc` container serves read-only at `/data/`), per file:
 
-- **match-history.json** — heartbeat: if the sha256 is unchanged it `touch`es the remote file so the mtime still advances (the app judges local-data freshness by mtime — an idle stretch without new matches must not read as a dead poller). Changed content is pushed atomically (tmp+rename).
+- **match-history.json** — heartbeat: if the sha256 is unchanged it `touch`es the remote file so the mtime still advances (the app judges local-data freshness by mtime — a run that lands new data or runs against an unchanged file must not read as a dead poller). Changed content is pushed atomically (tmp+rename).
 - **rank-data.json / hero-mmr.json** — skip-if-unchanged (no touch); absent locally (source fetch failed) → skipped.
 - **match-meta.json** — skip-if-unchanged (no touch; the app does no mtime staleness check on this file — it looks up specific match ids); absent locally → skipped. Grows by a few matches per run as the poller drains the metadata backlog (see GC message catalog).
 - **avatar.jpg** — skip-if-unchanged (no touch); absent locally (scrape failed) → skipped. Decorative: the fetch never fails the run, it keeps the old file (see `fetch_avatar`).
 
 All ssh is BatchMode (key auth must already work). Requires an up-to-date `target/release/deadlock-gc-history`; rebuild before running it.
+
+### Game-exit trigger (deadlock-game-watch)
+
+`game-watch.sh` (in this dir) + `deadlock-game-watch.service` (user unit in
+~/.config/systemd/user/): polls `pgrep -f 'deadlock\.exe'` every 5 s; on a
+running→exited transition starts `deadlock-gc-history.service` immediately —
+close the game, data lands on wtaylor-deb seconds later. This is the ONLY
+scheduler for the sync: there is no 10-minute timer and no idle heartbeat.
+That is deliberate — the GC refuses handshakes while the game holds the
+session (a timer firing during gameplay fails every run), so a periodic
+backstop could only ever be noise. Metadata for in-flight matches is
+retried inside the sync itself (see the GC message catalog section). Note
+the trade-off: while idle the dashboard's freshness banner will show after
+~30 min, and the metadata backlog only drains on game exits. `game-watch.sh
+test` prints what the pattern matches — run it once with the game up to
+confirm the pattern (Proton command-line format unverified at install time).
+The unit must be `systemctl --user enable deadlock-game-watch.service`
+(and running) — check `systemctl --user is-active` if the dashboard goes
+stale.

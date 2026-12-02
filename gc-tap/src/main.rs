@@ -856,10 +856,11 @@ fn build_meta_entry(mi: &cmsg_match_meta_data_contents::MatchInfo) -> MatchMetaE
 
 /// One match's metadata: GC 9167 for the salts, then an unauthenticated
 /// download from the replay CDN (the salt is the token). `Ready` on success,
-/// `NotReady` when the match is still being processed (retry next run),
-/// `Missing` when the GC says the match is invalid (permanent — tombstone),
-/// Err on any other failure (the caller stops the run — one failure is
-/// enough to back off).
+/// `NotReady` when the match is still being processed (transient — the
+/// caller retries once after a short wait), `Missing` when the GC says the
+/// match is invalid or the CDN 404s (permanent — tombstone), Err on any
+/// other failure (the caller stops the run — one failure is enough to
+/// back off).
 enum MetaOutcome {
     Ready(MatchMetaEntry),
     NotReady,
@@ -898,6 +899,11 @@ async fn fetch_one_meta(
         rsp.metadata_salt()
     );
     let res = http.get(&url).send().await.context("download metadata")?;
+    if res.status().as_u16() == 404 {
+        // The GC issued a valid salt but the CDN has no file — the metadata
+        // does not exist, so retrying would only waste the daily budget.
+        return Ok(MetaOutcome::Missing);
+    }
     if !res.status().is_success() {
         bail!("metadata download HTTP {}", res.status());
     }
@@ -932,8 +938,10 @@ fn load_match_meta(path: &Path) -> MatchMetaOut {
 }
 
 /// Fetch metadata for the newest matches not yet stored, under the daily
-/// budget. Best effort: a permanent failure (invalid match) tombstones the
-/// id and moves on; any other failure stops the run (retried next run).
+/// budget. Best effort: a permanent failure (invalid match or missing file)
+/// tombstones the id and moves on; any other failure stops the run.
+/// Matches still in flight are retried once after a short wait — the sync
+/// fires right at game exit, when the match may not be final yet.
 /// The stored file is only ever appended to.
 async fn fetch_match_meta(
     gc: &steam_vent::GameCoordinator,
@@ -971,18 +979,20 @@ async fn fetch_match_meta(
         rows.len() - known,
         META_DAILY_BUDGET - fetched_today
     );
-    for match_id in pending {
-        match fetch_one_meta(gc, http, match_id).await {
+    let mut in_flight = Vec::new();
+    for match_id in &pending {
+        match fetch_one_meta(gc, http, *match_id).await {
             Ok(MetaOutcome::Ready(entry)) => {
                 eprintln!("match meta: {match_id} ok ({} players)", entry.players.len());
-                meta.matches.insert(match_id, entry);
+                meta.matches.insert(*match_id, entry);
             }
             Ok(MetaOutcome::NotReady) => {
-                eprintln!("match meta: {match_id} not ready yet — retry next run");
+                eprintln!("match meta: {match_id} not ready yet — will retry");
+                in_flight.push(*match_id);
             }
             Ok(MetaOutcome::Missing) => {
-                eprintln!("match meta: {match_id} invalid — tombstoned");
-                meta.missing.push(match_id);
+                eprintln!("match meta: {match_id} invalid/missing — tombstoned");
+                meta.missing.push(*match_id);
             }
             Err(e) => {
                 eprintln!("match meta: {match_id} failed ({e}) — stopping for this run");
@@ -990,6 +1000,33 @@ async fn fetch_match_meta(
             }
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    // One retry pass for matches still in flight (the sync fires at game
+    // exit, when the freshest match may not be final yet). Best effort:
+    // anything still not ready is simply left for the next sync.
+    if !in_flight.is_empty() {
+        eprintln!("match meta: retrying {} in-flight match(es) in 45s", in_flight.len());
+        tokio::time::sleep(Duration::from_secs(45)).await;
+        for match_id in in_flight {
+            match fetch_one_meta(gc, http, match_id).await {
+                Ok(MetaOutcome::Ready(entry)) => {
+                    eprintln!("match meta: {match_id} ok ({} players)", entry.players.len());
+                    meta.matches.insert(match_id, entry);
+                }
+                Ok(MetaOutcome::NotReady) => {
+                    eprintln!("match meta: {match_id} still not ready — left for the next sync");
+                }
+                Ok(MetaOutcome::Missing) => {
+                    eprintln!("match meta: {match_id} invalid/missing — tombstoned");
+                    meta.missing.push(match_id);
+                }
+                Err(e) => {
+                    eprintln!("match meta: {match_id} failed ({e}) — stopping for this run");
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
     }
     if write {
         meta.fetched_at = now_unix();
