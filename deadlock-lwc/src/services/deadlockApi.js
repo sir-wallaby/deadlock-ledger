@@ -14,16 +14,18 @@ const SEASON_STARTS = [
 ];
 
 // Match history for this account is self-hosted: a small Rust tool
-// (deadlock-gc-history) on the machine running Steam polls the Steam Game
-// Coordinator every 10 minutes and publishes the JSON here, served at /data/
-// by nginx. It is fresher than the public API, so it is the primary source
-// for this account; anything else (and any failure) falls back to the API.
+// (deadlock-gc-history) on the machine running Steam fetches from the Steam
+// Game Coordinator whenever the game exits (a watchdog starts it seconds
+// after the game closes) and publishes the JSON here, served at /data/ by
+// nginx. It is fresher than the public API, so it is the primary source for
+// this account; anything else (and any failure) falls back to the API.
 export const LOCAL_ACCOUNT_ID = 199434043;
 const LOCAL_MATCH_HISTORY_URL = '/data/match-history.json';
 const LOCAL_MATCH_META_URL = '/data/match-meta.json';
-// The updater runs every 10 min and touches the file on every run (even when
-// content is unchanged), so a file older than this means the updater is not
-// running; surface the same staleness banner the API path would.
+// The updater touches the file on every run (even when content is
+// unchanged), so a file older than this means no sync ran recently —
+// expected while the game sits idle (sync fires on game exit); surface the
+// same staleness banner the API path would.
 const LOCAL_STALE_AFTER_MS = 30 * 60 * 1000;
 
 // Largest season index whose start is <= the timestamp (ms), or -1.

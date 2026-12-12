@@ -4,9 +4,6 @@
 // needs them to scope ranked matches but can't import this file (services
 // must not import each other — LWR rebases relative imports). Keep in sync.
 
-export const RANKED_GAME_MODE = 1; // Standard (normal)
-export const RANKED_MATCH_MODE = 4; // Ranked
-
 // Season boundaries, UTC. S1 ended an hour early (12pm PST); the last
 // season is open-ended for scoping (its `end` is display-only).
 export const SEASONS = [
@@ -24,20 +21,8 @@ export const SEASONS = [
     }
 ];
 
-// Largest season index whose start is <= the timestamp, or -1.
-export function seasonIndexFor(timestampSec) {
-    const ms = timestampSec * 1000;
-    let idx = -1;
-    for (let i = 0; i < SEASONS.length; i++) {
-        if (ms >= SEASONS[i].start) idx = i;
-        else break;
-    }
-    return idx;
-}
-
 // S2 mechanics (for labels).
 export const CALIBRATION_MATCHES = 8;
-export const RANKED_POINTS_PER_MATCH = 350;
 
 // Faction name per lobby team index. The GC metadata only carries the index
 // (ECitadelLobbyTeam 0/1 — no faction field), but the mapping is a stable

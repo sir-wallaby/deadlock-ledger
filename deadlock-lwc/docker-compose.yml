@@ -5,7 +5,7 @@ services:
     ports:
       - "14224:80"
     volumes:
-      # Own-account match history, refreshed every 10 min by
+      # Own-account match history, refreshed on every game exit by
       # deadlock-gc-history on wtaylor-arch (served at /data/).
       - /home/wtaylor/deadlock-lwc-data:/usr/share/nginx/html/data:ro
     restart: unless-stopped

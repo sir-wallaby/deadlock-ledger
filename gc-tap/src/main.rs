@@ -84,10 +84,10 @@ const MAX_PAGES: u32 = 500;
 const RANK_INTERVAL: u32 = 2;
 
 /// Per-match metadata budget. The ecosystem caps salt fetches at ~40 per
-/// account per day; the poller runs every 10 min, so a small per-run cap
-/// plus a hard daily budget keeps it well under while still draining the
-/// backlog (oldest-first is not worth it — newest matches are what the
-/// dashboard shows).
+/// account per day; syncs fire on game exit, so a small per-run cap plus a
+/// hard daily budget keeps it well under while still draining the backlog
+/// (oldest-first is not worth it — newest matches are what the dashboard
+/// shows).
 const META_PER_RUN: usize = 3;
 const META_DAILY_BUDGET: u32 = 40;
 
