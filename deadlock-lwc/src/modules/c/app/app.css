@@ -13,7 +13,12 @@
     font-size: 0.85rem;
 }
 
-.app__rule {
+.app__season {
+    margin-top: 0;
+    margin-bottom: 0.75rem;
+}
+
+.app__tabs {
     margin-top: 0.25rem;
 }
 
@@ -38,5 +43,20 @@
 }
 
 .player-bar__actions {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.app__theme-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+}
+
+.app__theme-ico {
+    width: 1rem;
+    height: 1rem;
     flex: 0 0 auto;
 }

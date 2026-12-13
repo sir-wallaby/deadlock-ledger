@@ -128,3 +128,21 @@ export function rankLabel(badge) {
 export function rankIcon(rankName) {
     return `/public/assets/rank-icons/Rank_${rankName}_Badge.webp`;
 }
+
+// Match timestamps are UTC seconds; every match list shows Eastern time.
+const ET_FORMATTER = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/New_York',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZoneName: 'short'
+});
+
+export function formatEt(timestamp) {
+    try {
+        return ET_FORMATTER.format(new Date(timestamp * 1000));
+    } catch {
+        return new Date(timestamp * 1000).toString();
+    }
+}

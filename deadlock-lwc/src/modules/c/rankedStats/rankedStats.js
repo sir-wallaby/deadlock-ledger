@@ -8,6 +8,7 @@ import {
     ETERNUS_POINTS,
     TEAM_FRACTIONS,
     decodeBadge,
+    formatEt,
     rankForPoints,
     rankLabel
 } from '../../../../services/constants.js';
@@ -19,23 +20,6 @@ import { LOCAL_ACCOUNT_ID } from '../../../../services/deadlockApi.js';
 const CHART = { w: 600, h: 170, padL: 10, padR: 76, padT: 10, padB: 24, dot: 4.5 };
 
 const ET_TIME_ZONE = 'America/New_York';
-
-const ET_FORMATTER = new Intl.DateTimeFormat('en-US', {
-    timeZone: ET_TIME_ZONE,
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZoneName: 'short'
-});
-
-function formatEt(timestamp) {
-    try {
-        return ET_FORMATTER.format(new Date(timestamp * 1000));
-    } catch {
-        return new Date(timestamp * 1000).toString();
-    }
-}
 
 const ET_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
     timeZone: ET_TIME_ZONE,
@@ -156,7 +140,7 @@ function buildLadder(before, after) {
 
 export default class RankedStats extends LightningElement {
     // Raw ranked rows for the current season, newest first (from
-    // getPlayerHeroStats). heroMap: hero_id -> hero metadata.
+    // getPlayerMatches). heroMap: hero_id -> hero metadata.
     // matchMeta: the poller's match-meta.json ({ matches: { id: entry } }),
     // own account only (null otherwise / under dev).
     @api rankedMatches = [];

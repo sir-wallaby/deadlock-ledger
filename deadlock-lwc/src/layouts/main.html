@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Deadlock Ranked</title>
+    <title>Deadlock Ledger</title>
     <link rel="stylesheet" href="/assets/styles/salesforce-lightning-design-system.css" />
     <style>
         /*
@@ -21,6 +21,7 @@
          * (they were previously dead — the fallback hex always won).
          */
         :root {
+            color-scheme: light;
             --lwc-colorText: #181818;
             --lwc-colorTextWeak: #74685e;
             --lwc-colorBackground: #ffffff;
@@ -31,11 +32,20 @@
             --lwc-colorNegative: #ea001e;
         }
 
-        @media (prefers-color-scheme: dark) {
-            :root {
-                /* Warm dark neutral scale: bright end = surfaces, dark end =
-                   page. Mirrors the light scale's usage (high = surface,
-                   low = text) so every SLDS component flips correctly. */
+        /*
+         * Dark mode is attribute-driven: the script below sets data-theme on
+         * <html> (localStorage ?? system preference) and the header toggle
+         * flips it. SLDS hardcodes a light `html` background, so dark mode
+         * must override it on :root or the canvas below the body box stays
+         * light — that was the white band at the page bottom.
+         */
+        :root[data-theme='dark'] {
+            color-scheme: dark;
+            background: #1c1a17;
+
+            /* Warm dark neutral scale: bright end = surfaces, dark end =
+               page. Mirrors the light scale's usage (high = surface,
+               low = text) so every SLDS component flips correctly. */
                 --slds-g-color-neutral-base-100: #262320;
                 --slds-g-color-neutral-base-95: #2e2a26;
                 --slds-g-color-neutral-base-90: #332e29;
@@ -75,14 +85,26 @@
                 --lwc-colorTrack: #3a352f;
                 --lwc-colorPositive: #62c477;
                 --lwc-colorNegative: #ff8a80;
-            }
+        }
 
-            body {
-                background: #1c1a17;
-                color: #e5e1db;
-            }
+        :root[data-theme='dark'] body {
+            background: #1c1a17;
+            color: #e5e1db;
         }
     </style>
+    <script>
+        (function () {
+            var saved = null;
+            try {
+                saved = localStorage.getItem('theme');
+            } catch (e) {}
+            var dark =
+                saved === 'dark' ||
+                (saved !== 'light' &&
+                    window.matchMedia('(prefers-color-scheme: dark)').matches);
+            document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+        })();
+    </script>
 </head>
 <body class="slds-scope">
     {{{body}}}

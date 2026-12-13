@@ -1,0 +1,239 @@
+<template>
+    <template if:true={empty}>
+        <section class="std-empty slds-m-around_large">
+            <svg
+                class="std-empty__teapot"
+                viewBox="0 0 128 128"
+                xmlns="http://www.w3.org/2000/svg"
+                role="img"
+                aria-label="teapot"
+            >
+                <g class="teapot-lines" fill="none" stroke="#74685e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+                    <path class="teapot-body" d="M38 52 h44 a10 10 0 0 1 10 10 v20 a22 22 0 0 1 -22 22 h-20 a22 22 0 0 1 -22 -22 v-20 a10 10 0 0 1 10 -10 z" fill="#f3f2f1" />
+                    <path class="teapot-body" d="M92 60 l16 -8 v26 l-16 -6" fill="#f3f2f1" />
+                    <path d="M46 52 c0 -14 26 -14 26 0" />
+                    <circle cx="59" cy="34" r="5" />
+                    <path d="M40 96 c-8 8 -18 8 -24 2" />
+                </g>
+            </svg>
+            <h2 class="slds-text-heading_medium slds-m-top_small">418 — I'm a teapot</h2>
+            <p class="std-empty__msg">No Standard matches found for this account.</p>
+        </section>
+    </template>
+
+    <template if:false={empty}>
+        <template if:true={detail}>
+            <section class="std-detail">
+                <div class="std-detail__bar">
+                    <button
+                        type="button"
+                        class="slds-button slds-button_neutral std-detail__back"
+                        title="Back to standard matches"
+                        onclick={handleBack}
+                    >
+                        <svg class="std-detail__back-ico" viewBox="0 0 24 24" aria-hidden="true">
+                            <path
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="2.5"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                                d="M15 5l-7 7 7 7"
+                            />
+                        </svg>
+                        <span>Back</span>
+                    </button>
+                    <h2 class="std-detail__title slds-text-heading_small">Match details</h2>
+                </div>
+
+                <div class="std-detail__head slds-box">
+                    <span class={detail.badgeClass}>{detail.badgeLabel}</span>
+                    <img src={detail.heroIcon} alt="" class="std-detail__hero-icon" />
+                    <span class="std-detail__hero-name">{detail.heroName}</span>
+                    <span class="std-detail__when">{detail.when}</span>
+                    <span class="std-detail__id">match {detail.matchId}</span>
+                </div>
+
+                <div class="std-detail__grid">
+                    <div class="slds-box slds-theme_shade std-detail__card">
+                        <div class="std-detail__label">K / D / A</div>
+                        <div class="std-detail__value">{detail.kda}</div>
+                    </div>
+                    <div class="slds-box slds-theme_shade std-detail__card">
+                        <div class="std-detail__label">Last hits</div>
+                        <div class="std-detail__value">{detail.lastHits}</div>
+                    </div>
+                    <div class="slds-box slds-theme_shade std-detail__card">
+                        <div class="std-detail__label">Denies</div>
+                        <div class="std-detail__value">{detail.denies}</div>
+                    </div>
+                    <div class="slds-box slds-theme_shade std-detail__card">
+                        <div class="std-detail__label">Hero level</div>
+                        <div class="std-detail__value">{detail.heroLevel}</div>
+                    </div>
+                    <div class="slds-box slds-theme_shade std-detail__card">
+                        <div class="std-detail__label">Net worth</div>
+                        <div class="std-detail__value">{detail.netWorth}</div>
+                    </div>
+                    <div class="slds-box slds-theme_shade std-detail__card">
+                        <div class="std-detail__label">Duration</div>
+                        <div class="std-detail__value">{detail.duration}</div>
+                    </div>
+                    <div class="slds-box slds-theme_shade std-detail__card">
+                        <div class="std-detail__label">Team</div>
+                        <div class="std-detail__value">{detail.teamName}</div>
+                    </div>
+                </div>
+
+                <template if:true={detail.abandonedText}>
+                    <p class="std-detail__abandoned">{detail.abandonedText}</p>
+                </template>
+
+                <template if:true={detail.scoreboard}>
+                    <section class="std-sb slds-box slds-m-top_small">
+                        <h3 class="std-sb__title slds-text-heading_small">Scoreboard</h3>
+                        <div class="std-sb__teams">
+                            <div class="std-sb__team">
+                                <div class="std-sb__team-head">
+                                    <span class="std-sb__team-name">{detail.scoreboard.team0Name}</span>
+                                    <template if:true={detail.scoreboard.team0Winner}>
+                                        <span class="std-sb__winner">Winner</span>
+                                    </template>
+                                </div>
+                                <template for:each={detail.scoreboard.team0} for:item="p">
+                                    <div key={p.key} class={p.rowClass}>
+                                        <img src={p.icon} alt="" class="std-sb__icon" />
+                                        <span class="std-sb__name slds-truncate" title={p.name}>{p.name}</span>
+                                        <template if:true={p.own}>
+                                            <span class="std-sb__you">(you)</span>
+                                        </template>
+                                        <template if:true={p.mvpLabel}>
+                                            <span class="std-sb__mvp" title={p.mvpTitle}>{p.mvpLabel}</span>
+                                        </template>
+                                        <span class="std-sb__kda">{p.kda}</span>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="std-sb__team">
+                                <div class="std-sb__team-head">
+                                    <span class="std-sb__team-name">{detail.scoreboard.team1Name}</span>
+                                    <template if:true={detail.scoreboard.team1Winner}>
+                                        <span class="std-sb__winner">Winner</span>
+                                    </template>
+                                </div>
+                                <template for:each={detail.scoreboard.team1} for:item="p">
+                                    <div key={p.key} class={p.rowClass}>
+                                        <img src={p.icon} alt="" class="std-sb__icon" />
+                                        <span class="std-sb__name slds-truncate" title={p.name}>{p.name}</span>
+                                        <template if:true={p.own}>
+                                            <span class="std-sb__you">(you)</span>
+                                        </template>
+                                        <template if:true={p.mvpLabel}>
+                                            <span class="std-sb__mvp" title={p.mvpTitle}>{p.mvpLabel}</span>
+                                        </template>
+                                        <span class="std-sb__kda">{p.kda}</span>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </section>
+                </template>
+                <template if:false={detail.scoreboard}>
+                    <p class="std-detail__pending slds-m-top_small">
+                        Full scoreboard for this match hasn't been fetched yet — the poller drains the backlog a few matches per run.
+                    </p>
+                </template>
+            </section>
+        </template>
+
+        <template if:false={detail}>
+            <section class="std-summary slds-m-bottom_medium">
+            <div class="std-summary__grid">
+                <div class="slds-box slds-theme_shade std-summary__card">
+                    <div class="std-summary__label">Wins</div>
+                    <div class="std-summary__value">{wins}</div>
+                    <div class="std-summary__note">All time, scored</div>
+                </div>
+                <div class="slds-box slds-theme_shade std-summary__card">
+                    <div class="std-summary__label">Losses</div>
+                    <div class="std-summary__value">{losses}</div>
+                    <div class="std-summary__note">All time, scored</div>
+                </div>
+                <div class="slds-box slds-theme_shade std-summary__card">
+                    <div class="std-summary__label">Win rate</div>
+                    <div class="std-summary__value">{winRate}%</div>
+                    <div class="std-summary__note">Scored matches</div>
+                </div>
+                <div class="slds-box slds-theme_shade std-summary__card">
+                    <div class="std-summary__label">Matches</div>
+                    <div class="std-summary__value">{scoredCount}</div>
+                    <div class="std-summary__note">Excl. not-scored</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="std-heroes slds-m-bottom_medium">
+            <h2 class="std-heroes__title slds-text-heading_small">Standard heroes — all time</h2>
+            <div class="std-table-wrap slds-table_container--base">
+                <table class="slds-table slds-table--bordered slds-table--fixed std-heroes__table">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="std-heroes__hero">
+                                <span class="slds-truncate" title="Hero">Hero</span>
+                            </th>
+                            <th scope="col">
+                                <span class="slds-truncate" title="Wins - Losses">W-L</span>
+                            </th>
+                            <th scope="col">
+                                <span class="slds-truncate" title="Win rate">Win %</span>
+                            </th>
+                            <th scope="col">
+                                <span class="slds-truncate" title="Kills / Deaths / Assists">K / D / A</span>
+                            </th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template for:each={heroRows} for:item="h">
+                            <tr key={h.heroId}>
+                                <th scope="row" class="std-heroes__hero">
+                                    <span class="std-hero-cell">
+                                        <img src={h.icon} alt="" class="std-hero-icon" />
+                                        <span class="slds-truncate" title={h.name}>{h.name}</span>
+                                    </span>
+                                </th>
+                                <td data-label="W-L">
+                                    <strong>{h.record}</strong>
+                                </td>
+                                <td data-label="Win rate">{h.winRate}%</td>
+                                <td data-label="K / D / A">{h.kda}</td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="std-list slds-m-bottom_medium">
+            <h2 class="std-list__title slds-text-heading_small">
+                Standard matches — all time <span class="std-list__tz">(Eastern time)</span>
+            </h2>
+            <ul class="std-list__items">
+                <template for:each={matchRows} for:item="m">
+                    <li
+                        key={m.key}
+                        class="std-list__item std-list__item--selectable"
+                        data-id={m.key}
+                        onclick={handleRowSelect}
+                    >
+                        <span class={m.badgeClass}>{m.label}</span>
+                        <img src={m.icon} alt="" class="std-list__icon" />
+                        <span class="std-list__name slds-truncate" title={m.name}>{m.name}</span>
+                        <span class="std-list__kda">{m.kda}</span>
+                        <span class="std-list__when">{m.when}</span>
+                    </li>
+                </template>
+            </ul>
+        </section>
+        </template>
+    </template>
+</template>

@@ -1,8 +1,9 @@
 const API = 'https://api.deadlock-api.com/v1';
 
 // Deadlock internal game_mode codes (match-history returns integers, not the
-// string enum used by hero-stats). 1 = normal (Standard).
+// string enum used by hero-stats). 1 = normal (Standard), 4 = Street Brawl.
 const STANDARD_GAME_MODE = 1;
+const BRAWL_GAME_MODE = 4;
 // Ranked is Standard (game_mode 1) with match_mode 4.
 const RANKED_MATCH_MODE = 4;
 
@@ -57,8 +58,9 @@ async function getLocalMatchHistory() {
 }
 
 // The /players/hero-stats endpoint only reflects recent matches (~30 days),
-// which badly undercounts a player's all-time record. Aggregate the full
-// match history instead, keeping the same per-hero shape the UI expects.
+// which badly undercounts a player's all-time record, so the app works from
+// the full match history instead, split into the three queues the UI tabs
+// on: ranked (season-scoped), standard, and Street Brawl (both all-time).
 //
 // The match-history endpoint takes no `limit` param — it returns the player's
 // whole stored history. Freshness depends on whether the API has a live Steam
@@ -68,13 +70,10 @@ async function getLocalMatchHistory() {
 // limit) the API still returns that stored snapshot in the body, so we use it
 // and flag it stale instead of erroring out.
 //
-// `isScored`/`isWon` are predicates supplied by the caller (see outcomes.js).
-// Services don't import each other — LWR's bundler can't resolve relative
-// imports between non-module files.
-export async function getPlayerHeroStats(accountId, {
-    isScored = () => true,
-    isWon = (m) => m.match_result === m.player_team,
-} = {}) {
+// Win/loss aggregation lives in the components, which import outcomes.js
+// directly (services must not import each other — LWR's bundler can't
+// resolve relative imports between non-module files).
+export async function getPlayerMatches(accountId) {
     let matches = null; // null = not loaded yet (fall back to the API below)
     let fresh;
     let rateLimited = false;
@@ -140,37 +139,6 @@ export async function getPlayerHeroStats(accountId, {
             throw new Error(`Deadlock API ${res.status}${detail ? ' — ' + detail : ''}`);
         }
     }
-    const byHero = new Map();
-    for (const m of matches) {
-        if (m.game_mode !== STANDARD_GAME_MODE) continue;
-        // Penalized and not-scored matches don't count toward ranked progress,
-        // so they are excluded from the per-hero aggregation entirely.
-        if (!isScored(m)) continue;
-        const heroId = m.hero_id;
-        let h = byHero.get(heroId);
-        if (!h) {
-            h = {
-                hero_id: heroId,
-                wins: 0,
-                matches_played: 0,
-                kills: 0,
-                deaths: 0,
-                assists: 0,
-                last_played: 0
-            };
-            byHero.set(heroId, h);
-        }
-        h.matches_played += 1;
-        // A win is when the player's team is the winning team. `match_result`
-        // holds the winning team id and `player_team` the player's team, so a
-        // win is `match_result === player_team` (not `match_result === 1`).
-        // The caller's isWon prefers the real outcome field when present.
-        if (isWon(m)) h.wins += 1;
-        h.kills += m.player_kills || 0;
-        h.deaths += m.player_deaths || 0;
-        h.assists += m.player_assists || 0;
-        if (m.start_time > h.last_played) h.last_played = m.start_time;
-    }
     // Ranked matches for the chart/rank card: scoped to the newest season in
     // which the player actually played ranked (an S1-only player sees their
     // S1 run, not an empty S2), newest first. Ranked fields come from the
@@ -190,9 +158,19 @@ export async function getPlayerHeroStats(accountId, {
             : ranked
                   .filter((m) => seasonIndexFor(m.start_time * 1000) === newestRankedSeason)
                   .sort((a, b) => b.start_time - a.start_time);
+    // The other two queues are all-time, newest first. Standard is every
+    // non-ranked normal-mode match (match_mode !== 4 keeps any future normal
+    // sub-mode in the tab instead of dropping it); Brawl is its own game_mode.
+    const standardMatches = matches
+        .filter((m) => m.game_mode === STANDARD_GAME_MODE && m.match_mode !== RANKED_MATCH_MODE)
+        .sort((a, b) => b.start_time - a.start_time);
+    const brawlMatches = matches
+        .filter((m) => m.game_mode === BRAWL_GAME_MODE)
+        .sort((a, b) => b.start_time - a.start_time);
     return {
-        stats: Array.from(byHero.values()),
         rankedMatches,
+        standardMatches,
+        brawlMatches,
         fresh,
         rateLimited,
         source,

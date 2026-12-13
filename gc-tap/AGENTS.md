@@ -72,9 +72,9 @@ The 5 ranked fields on `MatchOut` (`ranked_display_badge`, `ranked_delta`, `rank
 
 `rank-data.json` merges both: SO-cache fields (progress/max_progress/rank/…) plus GetRankData fields (`requires_calibration`, confidences, `last_match_*`); it is written if **either** source succeeded. Unknown SO fields are kept raw (see below) — the app currently consumes none of the SO fields (its `progress`/`max_progress` are internal values that map to nothing in-game; the dashboard's MMR comes from match-meta `final_flat_progress`).
 
-**Live-verified SO type ids** (kind-24 push): 104 = CSORankedProgress (1 object), 107 = per-hero MMR (41 objects), 7 and 112 = other account SOs.
+**Live-verified SO type ids** (kind-24 push): 104 = CSORankedProgress (1 object), 107 = per-hero MMR (41 objects; 42 as of Dec 12 2026 — all IDs covered by the frontend's heroes.js snapshot, no UI action needed), 7 and 112 = other account SOs.
 
-**SO semantics are only partially understood — re-verify after the next ranked match** before adding UI: `last_match_*` (outcome=1, KDA 0/3/24, no hero) matches **no** match in the full history; `demote_protect_games` is a Unix timestamp (≈2026-09-11, stale-snapshot hint); `rank 19 / max_rank 2 / rank_interval 103 / win_bit_mask 0 / match_count 0` are unexplained; `rank_type 0` (enum only has Invalid/Normal). The per-match `player_rank_data` in match metadata (see next section) partially untangles the shield/delta question.
+**SO semantics are not understood — treat the SO as uninterpretable for personal ranked state; do not add UI on it.** Dec 12 2026 evidence: the type-104 object **mutated between runs with zero ranked play** (the account's real MMR held at 10,850 per match-meta): `max_progress` 1107→1321, SO `rank_interval` 103→118, `last_match_outcome` 1→0, `last_match_assists` 24→27, while `demote_protect_games` stayed at 2026-09-11 01:33:53 UTC; and `progress 160/1321` is nowhere near the real rank-points scale (Seeker V ≈ 10,500–11,500). Earlier observations still stand: `last_match_*` matches **no** match in the full history; `rank 19 / max_rank 2 / win_bit_mask 0 / match_count 0` are unexplained; `rank_type 0` (enum only has Invalid/Normal). The per-match `player_rank_data` in match metadata (see next section) is the authoritative MMR source — the SO is not.
 
 ## GC message catalog + per-match metadata (investigated + wired Nov 18 2026)
 
@@ -152,9 +152,12 @@ session (a timer firing during gameplay fails every run), so a periodic
 backstop could only ever be noise. Metadata for in-flight matches is
 retried inside the sync itself (see the GC message catalog section). Note
 the trade-off: while idle the dashboard's freshness banner will show after
-~30 min, and the metadata backlog only drains on game exits. `game-watch.sh
-test` prints what the pattern matches — run it once with the game up to
-confirm the pattern (Proton command-line format unverified at install time).
+~30 min, and the metadata backlog only drains on game exits. Verified
+end-to-end Dec 12 2026 with a real session (launch → browse → exit): the
+watchdog logged the exit within 5 s and the whole sync finished 11 s later
+with byte-identical pushes to wtaylor-deb — the pattern matches the real
+Proton process, so `game-watch.sh test` (prints what the pattern matches
+right now) needs no further confirmation.
 The unit must be `systemctl --user enable deadlock-game-watch.service`
 (and running) — check `systemctl --user is-active` if the dashboard goes
 stale.

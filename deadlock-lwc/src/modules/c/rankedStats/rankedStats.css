@@ -635,3 +635,26 @@
     font-size: 0.85rem;
     color: var(--lwc-colorTextWeak, #74685e);
 }
+
+.ranked-empty {
+    text-align: center;
+}
+
+.ranked-empty__teapot {
+    width: 160px;
+    height: 160px;
+}
+
+/* CSS overrides the SVG presentation attributes, so the teapot follows the
+   theme (light and dark) without duplicating the artwork. */
+.ranked-empty__teapot .teapot-lines {
+    stroke: var(--lwc-colorTextWeak, #74685e);
+}
+
+.ranked-empty__teapot .teapot-body {
+    fill: var(--lwc-colorBackgroundSecondary, #f3f2f1);
+}
+
+.ranked-empty__msg {
+    color: var(--lwc-colorTextWeak, #74685e);
+}

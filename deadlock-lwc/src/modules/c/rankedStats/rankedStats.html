@@ -286,4 +286,25 @@
             </section>
         </template>
     </template>
+    <template if:false={show}>
+        <section class="ranked-empty slds-m-around_large">
+            <svg
+                class="ranked-empty__teapot"
+                viewBox="0 0 128 128"
+                xmlns="http://www.w3.org/2000/svg"
+                role="img"
+                aria-label="teapot"
+            >
+                <g class="teapot-lines" fill="none" stroke="#74685e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+                    <path class="teapot-body" d="M38 52 h44 a10 10 0 0 1 10 10 v20 a22 22 0 0 1 -22 22 h-20 a22 22 0 0 1 -22 -22 v-20 a10 10 0 0 1 10 -10 z" fill="#f3f2f1" />
+                    <path class="teapot-body" d="M92 60 l16 -8 v26 l-16 -6" fill="#f3f2f1" />
+                    <path d="M46 52 c0 -14 26 -14 26 0" />
+                    <circle cx="59" cy="34" r="5" />
+                    <path d="M40 96 c-8 8 -18 8 -24 2" />
+                </g>
+            </svg>
+            <h2 class="slds-text-heading_medium slds-m-top_small">418 — I'm a teapot</h2>
+            <p class="ranked-empty__msg">No ranked matches this season.</p>
+        </section>
+    </template>
 </template>

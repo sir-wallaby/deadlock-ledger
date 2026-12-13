@@ -1,0 +1,73 @@
+<template>
+    <template if:true={empty}>
+        <section class="brawl-empty slds-m-around_large">
+            <svg
+                class="brawl-empty__teapot"
+                viewBox="0 0 128 128"
+                xmlns="http://www.w3.org/2000/svg"
+                role="img"
+                aria-label="teapot"
+            >
+                <g class="teapot-lines" fill="none" stroke="#74685e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+                    <path class="teapot-body" d="M38 52 h44 a10 10 0 0 1 10 10 v20 a22 22 0 0 1 -22 22 h-20 a22 22 0 0 1 -22 -22 v-20 a10 10 0 0 1 10 -10 z" fill="#f3f2f1" />
+                    <path class="teapot-body" d="M92 60 l16 -8 v26 l-16 -6" fill="#f3f2f1" />
+                    <path d="M46 52 c0 -14 26 -14 26 0" />
+                    <circle cx="59" cy="34" r="5" />
+                    <path d="M40 96 c-8 8 -18 8 -24 2" />
+                </g>
+            </svg>
+            <h2 class="slds-text-heading_medium slds-m-top_small">418 — I'm a teapot</h2>
+            <p class="brawl-empty__msg">No Brawl matches found for this account.</p>
+        </section>
+    </template>
+
+    <template if:false={empty}>
+        <section class="brawl-summary slds-m-bottom_medium">
+            <div class="brawl-summary__grid">
+                <div class="slds-box slds-theme_shade brawl-summary__card">
+                    <div class="brawl-summary__label">Wins</div>
+                    <div class="brawl-summary__value">{wins}</div>
+                    <div class="brawl-summary__note">All time, team result</div>
+                </div>
+                <div class="slds-box slds-theme_shade brawl-summary__card">
+                    <div class="brawl-summary__label">Losses</div>
+                    <div class="brawl-summary__value">{losses}</div>
+                    <div class="brawl-summary__note">All time, team result</div>
+                </div>
+                <div class="slds-box slds-theme_shade brawl-summary__card">
+                    <div class="brawl-summary__label">Win rate</div>
+                    <div class="brawl-summary__value">{winRate}%</div>
+                    <div class="brawl-summary__note">Played brawls</div>
+                </div>
+                <div class="slds-box slds-theme_shade brawl-summary__card">
+                    <div class="brawl-summary__label">Matches</div>
+                    <div class="brawl-summary__value">{matchCount}</div>
+                    <div class="brawl-summary__note">Excl. empty brawls</div>
+                </div>
+                <div class="slds-box slds-theme_shade brawl-summary__card">
+                    <div class="brawl-summary__label">Avg round</div>
+                    <div class="brawl-summary__value">{avgRound}</div>
+                    <div class="brawl-summary__note">Per round</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="brawl-list slds-m-bottom_medium">
+            <h2 class="brawl-list__title slds-text-heading_small">
+                Brawl matches — all time <span class="brawl-list__tz">(Eastern time)</span>
+            </h2>
+            <ul class="brawl-list__items">
+                <template for:each={matchRows} for:item="m">
+                    <li key={m.key} class="brawl-list__item">
+                        <span class={m.badgeClass}>{m.label}</span>
+                        <img src={m.icon} alt="" class="brawl-list__icon" />
+                        <span class="brawl-list__name slds-truncate" title={m.name}>{m.name}</span>
+                        <span class="brawl-list__score">{m.score}</span>
+                        <span class="brawl-list__round">{m.roundTime}</span>
+                        <span class="brawl-list__when">{m.when}</span>
+                    </li>
+                </template>
+            </ul>
+        </section>
+    </template>
+</template>

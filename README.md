@@ -4,8 +4,9 @@ A self-hosted [Deadlock](https://store.steampowered.com/app/1422450) stat
 tracker. It pulls **your own account's** match history straight from Steam's
 Game Coordinator and renders it in a single-page web dashboard.
 
-> **Status: initial.** The backend is stable and the ranked dashboard is live,
-> but the frontend is still being developed. See [Status](#status).
+> **Status: initial.** The backend is stable and the Ranked / Standard / Brawl
+> dashboard is live, but the frontend is still being developed. See
+> [Status](#status).
 
 ## Screenshots
 
@@ -21,10 +22,11 @@ teams' averages, and the own-account rank ladder.
 
 ## The idea
 
-A personal stat tracker for Deadlock across **Standard, Brawl, and Ranked**.
-Today it shows your all-time Standard summary, your current ranked season
-(rank, form, per-hero record, W/L, KDA), and a per-match MMR view (every
-player's pre → after MMR + the rank ladder). The end goal is deeper per-match
+A personal stat tracker for Deadlock across **Ranked, Standard, and Brawl**.
+The dashboard has three tabs: **Ranked** (current season — rank card, MMR
+history, per-hero record, match list, and the per-match MMR view with the rank
+ladder), **Standard** (all-time record, hero table, match list), and **Brawl**
+(all-time team-result record, match list). The end goal is deeper per-match
 detail — CS score, teamfight share, damage taken, and the like.
 
 ## Layout
@@ -99,8 +101,9 @@ data model, and gotchas are in `deadlock-lwc/AGENTS.md`.
 - **Backend (`gc-tap`)** — stable. Fetches full match history, ranked state,
   per-match metadata (the authoritative per-match MMR), and the account
   avatar; publishes when the game exits.
-- **Frontend (`deadlock-lwc`)** — initial. Live today: all-time Standard summary
-  and the current ranked season (rank card, MMR history chart, ranked hero
-  table, recent matches), plus the per-match MMR view (pre/post grid + rank
-  ladder). In progress: Brawl mode and deeper per-match detail (CS score,
-  teamfight share, damage taken).
+- **Frontend (`deadlock-lwc`)** — initial. Live today: three tabs — Ranked (rank
+  card, MMR history chart, ranked hero table, recent matches), Standard
+  (all-time record, hero table, match list), and Brawl (all-time team-result
+  record, match list) — plus the per-match MMR view (pre/post grid + rank
+  ladder). In progress: deeper per-match detail (CS score, teamfight share,
+  damage taken).

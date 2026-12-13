@@ -1,14 +1,14 @@
 import { LightningElement, track } from 'lwc';
-import HeroStats from 'c/heroStats';
+import BrawlStats from 'c/brawlStats';
 import RankedStats from 'c/rankedStats';
+import StandardStats from 'c/standardStats';
 import {
     LOCAL_ACCOUNT_ID,
-    getPlayerHeroStats,
+    getPlayerMatches,
     getLocalMatchMeta
 } from '../../../../services/deadlockApi.js';
 import heroes from '../../../../services/heroes.js';
 import { SEASONS } from '../../../../services/constants.js';
-import { isMatchWon, isMatchScored } from '../../../../services/outcomes.js';
 
 // Single-account dashboard: the GC poller serves this account's data, so the
 // app is pinned to it (no search, no player persistence).
@@ -35,7 +35,6 @@ export default class App extends LightningElement {
     // reference player.* unconditionally on the very first render.
     @track player = OWN_PLAYER;
     avatarUrl = '';
-    @track stats = null;
     loading = false;
     refreshing = false;
     error = null;
@@ -44,7 +43,11 @@ export default class App extends LightningElement {
     rateLimited = false;
     dataSource = 'api';
     localFileUpdated = null;
+    // The three queues the tabs render, all from getPlayerMatches: ranked is
+    // season-scoped, standard and brawl are all-time, each newest first.
     @track rankedMatches = [];
+    @track standardMatches = [];
+    @track brawlMatches = [];
     @track matchMeta = null;
 
     // Static: hero metadata is player-independent and a local snapshot now.
@@ -54,13 +57,13 @@ export default class App extends LightningElement {
     // instead of overwriting newer state.
     loadSeq = 0;
 
+    // Mirrors the data-theme attribute the layout script sets on <html>
+    // (localStorage ?? system preference) so the toggle can show state.
+    theme = 'light';
+
     get seasonLine() {
         const season = SEASONS[SEASONS.length - 1];
         return `${season.name} · ends ${formatUtcDate(season.end)}`;
-    }
-
-    get showRanked() {
-        return Array.isArray(this.rankedMatches) && this.rankedMatches.length > 0;
     }
 
     get playerInitials() {
@@ -73,7 +76,9 @@ export default class App extends LightningElement {
     }
 
     get showStaleBanner() {
-        return !this.loading && !this.error && !!this.stats && !this.dataFresh;
+        // lastUpdated is set once a load succeeds — the "data exists" proxy
+        // the old stats object used to play.
+        return !this.loading && !this.error && !!this.lastUpdated && !this.dataFresh;
     }
 
     get staleMessage() {
@@ -93,7 +98,35 @@ export default class App extends LightningElement {
         this.loadData(false);
     }
 
+    get themeLabel() {
+        return this.theme === 'dark' ? 'Dark' : 'Light';
+    }
+
+    get isDark() {
+        return this.theme === 'dark';
+    }
+
+    get themeToggleTitle() {
+        return this.theme === 'dark'
+            ? 'Switch to light mode'
+            : 'Switch to dark mode';
+    }
+
+    handleThemeToggle() {
+        this.theme = this.theme === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', this.theme);
+        try {
+            localStorage.setItem('theme', this.theme);
+        } catch {
+            // storage unavailable (private mode) — theme just won't persist
+        }
+    }
+
     connectedCallback() {
+        this.theme =
+            document.documentElement.getAttribute('data-theme') === 'dark'
+                ? 'dark'
+                : 'light';
         this.loadAvatar();
         this.loadData(true);
     }
@@ -119,17 +152,15 @@ export default class App extends LightningElement {
         try {
             // Per-match metadata is own-account only and 404-tolerant; it
             // degrades to null (no MMR bar / Match MMR section) rather than
-            // failing the load, so it runs alongside the stats fetch.
+            // failing the load, so it runs alongside the history fetch.
             const [result, matchMeta] = await Promise.all([
-                getPlayerHeroStats(this.player.accountId, {
-                    isScored: isMatchScored,
-                    isWon: isMatchWon
-                }),
+                getPlayerMatches(this.player.accountId),
                 getLocalMatchMeta(this.player.accountId)
             ]);
             if (seq !== this.loadSeq) return; // superseded by a refresh — drop stale data
-            this.stats = this.computeStats(result.stats);
             this.rankedMatches = result.rankedMatches || [];
+            this.standardMatches = result.standardMatches || [];
+            this.brawlMatches = result.brawlMatches || [];
             this.matchMeta = matchMeta;
             this.dataFresh = result.fresh;
             this.rateLimited = result.rateLimited;
@@ -139,8 +170,9 @@ export default class App extends LightningElement {
         } catch (e) {
             if (seq !== this.loadSeq) return;
             this.error = (e && e.message) || 'Failed to load stats';
-            this.stats = null;
             this.rankedMatches = [];
+            this.standardMatches = [];
+            this.brawlMatches = [];
             this.matchMeta = null;
             this.dataFresh = true;
             this.rateLimited = false;
@@ -152,39 +184,5 @@ export default class App extends LightningElement {
                 this.refreshing = false;
             }
         }
-    }
-
-    computeStats(heroStats) {
-        const rows = heroStats
-            .filter((h) => (h.wins || 0) >= 1)
-            .map((h) => {
-                const meta = this.heroMap.get(h.hero_id) || {};
-                const images = meta.images || {};
-                const wins = h.wins || 0;
-                const matches = h.matches_played || 0;
-                return {
-                    heroId: h.hero_id,
-                    name: meta.name || `Hero ${h.hero_id}`,
-                    heroType: meta.hero_type || '',
-                    icon: images.icon_hero_card_webp || images.icon_hero_card || '',
-                    wins,
-                    matches,
-                    kills: h.kills || 0,
-                    deaths: h.deaths || 0,
-                    assists: h.assists || 0,
-                    winRate: matches ? Math.round((wins / matches) * 100) : 0
-                };
-            })
-            .sort((a, b) => b.wins - a.wins || b.matches - a.matches);
-
-        const totalWins = heroStats.reduce((s, h) => s + (h.wins || 0), 0);
-        const totalMatches = heroStats.reduce((s, h) => s + (h.matches_played || 0), 0);
-        return {
-            rows,
-            totalWins,
-            totalMatches,
-            winRate: totalMatches ? Math.round((totalWins / totalMatches) * 100) : 0,
-            empty: totalMatches === 0
-        };
     }
 }
