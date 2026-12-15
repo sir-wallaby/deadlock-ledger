@@ -91,6 +91,12 @@ const RANK_INTERVAL: u32 = 2;
 const META_PER_RUN: usize = 3;
 const META_DAILY_BUDGET: u32 = 40;
 
+/// The exit-triggered sync outruns the metadata publish latency (minutes),
+/// so `InvalidMatch`/404 on a match younger than this window is transient —
+/// retried in-run, then left pending for a later sync. Only older matches
+/// get permanent tombstones (the dead-id protection).
+const META_FRESH_WINDOW_S: u64 = 6 * 3600;
+
 fn home() -> PathBuf {
     std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -450,7 +456,8 @@ struct MatchMetaEntry {
 }
 
 /// match-meta.json: match_id -> entry. `missing` are match ids the GC
-/// reports as invalid (tombstoned so they are not retried forever).
+/// reports as invalid AND old enough that it's permanent (younger ones stay
+/// pending — see META_FRESH_WINDOW_S).
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 struct MatchMetaOut {
     #[serde(default)]
@@ -858,7 +865,8 @@ fn build_meta_entry(mi: &cmsg_match_meta_data_contents::MatchInfo) -> MatchMetaE
 /// download from the replay CDN (the salt is the token). `Ready` on success,
 /// `NotReady` when the match is still being processed (transient — the
 /// caller retries once after a short wait), `Missing` when the GC says the
-/// match is invalid or the CDN 404s (permanent — tombstone), Err on any
+/// match is invalid or the CDN 404s (the caller tombstones it unless the
+/// match is too young to be final — see META_FRESH_WINDOW_S), Err on any
 /// other failure (the caller stops the run — one failure is enough to
 /// back off).
 enum MetaOutcome {
@@ -939,10 +947,12 @@ fn load_match_meta(path: &Path) -> MatchMetaOut {
 
 /// Fetch metadata for the newest matches not yet stored, under the daily
 /// budget. Best effort: a permanent failure (invalid match or missing file)
-/// tombstones the id and moves on; any other failure stops the run.
-/// Matches still in flight are retried once after a short wait — the sync
-/// fires right at game exit, when the match may not be final yet.
-/// The stored file is only ever appended to.
+/// tombstones the id and moves on — unless the match is younger than
+/// META_FRESH_WINDOW_S, where the sync has probably just outrun the publish
+/// latency and the id stays pending for a later sync. Any other failure
+/// stops the run. Matches still in flight are retried once after a short
+/// wait — the sync fires right at game exit, when the match may not be
+/// final yet. The stored file is only ever appended to.
 async fn fetch_match_meta(
     gc: &steam_vent::GameCoordinator,
     http: &reqwest::Client,
@@ -963,11 +973,15 @@ async fn fetch_match_meta(
         return Ok(());
     }
     let known = meta.matches.len() + meta.missing.len();
-    let pending: Vec<u64> = rows
+    // (match_id, start_time) — the age decides whether a Missing outcome is
+    // a permanent tombstone or just the publish latency outrunning the sync.
+    let pending: Vec<(u64, u32)> = rows
         .iter()
-        .map(|r| r.match_id)
-        .filter(|id| !meta.matches.contains_key(id) && !meta.missing.contains(id))
+        .filter(|r| {
+            !meta.matches.contains_key(&r.match_id) && !meta.missing.contains(&r.match_id)
+        })
         .take(META_PER_RUN.min((META_DAILY_BUDGET - fetched_today) as usize))
+        .map(|r| (r.match_id, r.start_time))
         .collect();
     if pending.is_empty() {
         eprintln!("match meta: up to date ({known} stored)");
@@ -979,8 +993,10 @@ async fn fetch_match_meta(
         rows.len() - known,
         META_DAILY_BUDGET - fetched_today
     );
+    let now = now_unix();
+    let fresh = |start_time: u32| now.saturating_sub(start_time as u64) < META_FRESH_WINDOW_S;
     let mut in_flight = Vec::new();
-    for match_id in &pending {
+    for (match_id, start_time) in &pending {
         match fetch_one_meta(gc, http, *match_id).await {
             Ok(MetaOutcome::Ready(entry)) => {
                 eprintln!("match meta: {match_id} ok ({} players)", entry.players.len());
@@ -988,7 +1004,11 @@ async fn fetch_match_meta(
             }
             Ok(MetaOutcome::NotReady) => {
                 eprintln!("match meta: {match_id} not ready yet — will retry");
-                in_flight.push(*match_id);
+                in_flight.push((*match_id, *start_time));
+            }
+            Ok(MetaOutcome::Missing) if fresh(*start_time) => {
+                eprintln!("match meta: {match_id} invalid/missing but fresh — will retry");
+                in_flight.push((*match_id, *start_time));
             }
             Ok(MetaOutcome::Missing) => {
                 eprintln!("match meta: {match_id} invalid/missing — tombstoned");
@@ -1007,7 +1027,7 @@ async fn fetch_match_meta(
     if !in_flight.is_empty() {
         eprintln!("match meta: retrying {} in-flight match(es) in 45s", in_flight.len());
         tokio::time::sleep(Duration::from_secs(45)).await;
-        for match_id in in_flight {
+        for (match_id, start_time) in in_flight {
             match fetch_one_meta(gc, http, match_id).await {
                 Ok(MetaOutcome::Ready(entry)) => {
                     eprintln!("match meta: {match_id} ok ({} players)", entry.players.len());
@@ -1015,6 +1035,11 @@ async fn fetch_match_meta(
                 }
                 Ok(MetaOutcome::NotReady) => {
                     eprintln!("match meta: {match_id} still not ready — left for the next sync");
+                }
+                Ok(MetaOutcome::Missing) if fresh(start_time) => {
+                    eprintln!(
+                        "match meta: {match_id} still invalid/missing but fresh — left for the next sync"
+                    );
                 }
                 Ok(MetaOutcome::Missing) => {
                     eprintln!("match meta: {match_id} invalid/missing — tombstoned");
