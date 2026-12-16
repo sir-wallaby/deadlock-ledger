@@ -4,84 +4,41 @@ A self-hosted [Deadlock](https://store.steampowered.com/app/1422450) stat
 tracker. It pulls **your own account's** match history straight from Steam's
 Game Coordinator and renders it in a single-page web dashboard.
 
-> **Status: initial.** The backend is stable and the ranked dashboard is live,
-> but the frontend is still being developed. See [Status](#status).
+![Ranked season — rank card, MMR history, per-hero record, match list](docs/screenshots/ranked-dashboard1.png)
 
-## Screenshots
+![Season matches and Match MMR — every player's MMR before → after, plus the rank ladder](docs/screenshots/ranked-dashboard2.png)
 
-![Ranked dashboard — rank card, MMR history, ranked heroes, match list](docs/screenshots/ranked-dashboard.png)
-
-The ranked season dashboard: rank card with in-subrank progress, MMR history
-chart, per-hero record, and the season's match list.
-
-![Match MMR — per-player MMR before/after with rank ladder](docs/screenshots/match-mmr.png)
-
-The Match MMR section: every player's MMR before → after the match, both
-teams' averages, and the own-account rank ladder.
-
-## The idea
-
-A personal stat tracker for Deadlock across **Standard, Brawl, and Ranked**.
-Today it shows your all-time Standard summary, your current ranked season
-(rank, form, per-hero record, W/L, KDA), and a per-match MMR view (every
-player's pre → after MMR + the rank ladder). The end goal is deeper per-match
-detail — CS score, teamfight share, damage taken, and the like.
+![Standard match detail — scoreboard, last hits, net worth, duration](docs/screenshots/standard-match.png)
 
 ## Layout
 
-| Dir | Role | Stack |
-| --- | --- | --- |
-| [`gc-tap/`](gc-tap/) | Backend — fetches own-account match history, ranked state, per-match metadata, and avatar from the Steam Game Coordinator | Rust, single binary |
-| [`deadlock-lwc/`](deadlock-lwc/) | Frontend — single-page stat dashboard | [LWC](https://lwc.dev) on [LWR](https://lwr.dev), served by nginx |
+- [`gc-tap/`](gc-tap/) — Rust backend, single binary. Logs in as you (own
+  account only) and fetches match history, ranked state, per-match metadata,
+  and avatar from the Game Coordinator; publishes the data files when the
+  game exits.
+- [`deadlock-lwc/`](deadlock-lwc/) — [LWC](https://lwc.dev) on
+  [LWR](https://lwr.dev) frontend, served by nginx. Pure client-side, pinned
+  to your own account. Reads `/data/*.json` when present, falling back to the
+  public [api.deadlock-api.com](https://api.deadlock-api.com/v1) (dev mode,
+  and the pre-2026 beta matches the GC no longer retains).
 
-Each directory is a full git subtree (imported with `git subtree add`); start
-with its `AGENTS.md` for the details.
+Each dir is a git subtree — start with its `AGENTS.md`.
 
-## How the pieces fit
-
-```
-Steam Game Coordinator
-        │  your account (GC messages)
-        ▼
- gc-tap ──fetch──▶  match-history.json · rank-data.json · hero-mmr.json
-        │           match-meta.json · avatar.jpg
-        │
-        │  push.sh · on game exit (game-watch watchdog)
-        ▼
- deployment data dir  ──read-only mount──▶  /data/
-        │
-        ▼
- deadlock-lwc (LWC/LWR) ──nginx/Docker──▶ browser
-```
-
-The dashboard reads `/data/*.json` when present and falls back to the public
-[api.deadlock-api.com](https://api.deadlock-api.com/v1) otherwise — used in dev
-mode and to append the pre-2026 beta-era matches the GC no longer retains.
-
-## gc-tap — backend
-
-Own-account only: it logs in as you and never touches other players.
+## gc-tap
 
 ```sh
 cd gc-tap
 cargo build --release
-./target/release/deadlock-gc-history login    # interactive (Steam Guard) — run once
-./target/release/deadlock-gc-history status   # offline state check
-./target/release/deadlock-gc-history check    # safe end-to-end verify
+./target/release/deadlock-gc-history login    # interactive (Steam Guard), once
 ./target/release/deadlock-gc-history fetch    # write the data files
 ```
 
-State lives in XDG dirs: config in `~/.config/deadlock-gc-history/`, data +
-refresh token in `~/.local/share/deadlock-gc-history/`. `./push.sh` runs
-`fetch` and publishes the five data files to the deployment host;
-`game-watch.sh` (a systemd user unit) triggers it when the game exits — the
-only scheduler. Protocol notes (ranked fields, season rollover, SO cache,
-per-match metadata) are in `gc-tap/AGENTS.md`.
+State lives in XDG dirs (`~/.config/deadlock-gc-history/` and
+`~/.local/share/deadlock-gc-history/`); `status` and `check` verify offline
+and end-to-end. `./push.sh` publishes to the deployment host, triggered on
+game exit by `game-watch.sh`.
 
-## deadlock-lwc — frontend
-
-Pure client-side and single-account (pinned to your own account — no player
-search).
+## deadlock-lwc
 
 ```sh
 cd deadlock-lwc
@@ -91,16 +48,10 @@ npm run build   # static build into site/
 ```
 
 Deployed as a multi-stage Docker build (node builds, nginx serves) that
-read-only-mounts the poller's data dir at `/data/`. Architecture, the ranked
-data model, and gotchas are in `deadlock-lwc/AGENTS.md`.
+read-only-mounts the data dir at `/data/`.
 
 ## Status
 
-- **Backend (`gc-tap`)** — stable. Fetches full match history, ranked state,
-  per-match metadata (the authoritative per-match MMR), and the account
-  avatar; publishes when the game exits.
-- **Frontend (`deadlock-lwc`)** — initial. Live today: all-time Standard summary
-  and the current ranked season (rank card, MMR history chart, ranked hero
-  table, recent matches), plus the per-match MMR view (pre/post grid + rank
-  ladder). In progress: Brawl mode and deeper per-match detail (CS score,
-  teamfight share, damage taken).
+Backend stable. Frontend live for Standard (all-time summary + per-match
+detail) and Ranked (season dashboard + match MMR view); Brawl and deeper
+per-match stats (teamfight share, damage taken) in progress.

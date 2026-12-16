@@ -1,0 +1,6 @@
+# The system libcrypto-awslc package (installed 2026-12-07) gets auto-detected
+# by aws-lc-sys and switches the build to system-library mode, whose link
+# directives never reach the final link (undefined aws_lc_* at link time).
+# Force the proven vendored source build instead.
+[env]
+AWS_LC_SYS_USE_SYSTEM = "0"

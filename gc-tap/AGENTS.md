@@ -14,6 +14,8 @@ cargo clippy --all-targets   # keep at zero warnings (default lints)
 
 Toolchain note (rustc 1.100): `[T]::as_slice` is unstable here (feature `str_as_str`) — `.as_slice()` on a `&[u8]` or a `bytes::Bytes` (whose own `as_slice` is private) fails to compile. Compare with `existing == bytes.to_vec()`, or call the stable inherent `Vec::as_slice` / `[T; N]::as_slice`.
 
+Build note: `.cargo/config.toml` pins `AWS_LC_SYS_USE_SYSTEM=0`. The system `libcrypto-awslc` package (installed 2026-12-07) makes aws-lc-sys auto-detect switch to system-library mode, whose link directives never reach the final link (undefined `aws_lc_*` at link time). The pin forces the proven vendored CC build (versioned `aws_lc_0_44_0_*` prefix). Keep the pin unless the system package is removed.
+
 ## Commands (subcommands are hand-parsed, no clap)
 
 - `login` — **interactive only** (password prompt, may request a Steam Guard code on the console). An agent cannot run it headless. If `fetch`/`check` fails with "no saved refresh token" or "refresh token expired", ask the user to run `login`.
