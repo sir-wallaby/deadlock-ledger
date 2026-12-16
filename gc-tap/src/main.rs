@@ -90,6 +90,11 @@ const RANK_INTERVAL: u32 = 2;
 /// shows).
 const META_PER_RUN: usize = 3;
 const META_DAILY_BUDGET: u32 = 40;
+/// Refetch cap for stored matches whose rank blocks are incomplete. One
+/// attempt: live-verified Dec 16 2026 that a refetch 20 h later returns
+/// identical coverage — permanent metadata gaps (losing-team rank blocks)
+/// never heal here; the repair exists for transient partial publishes.
+const MAX_REPAIR_ATTEMPTS: u32 = 1;
 
 /// The exit-triggered sync outruns the metadata publish latency (minutes),
 /// so `InvalidMatch`/404 on a match younger than this window is transient —
@@ -468,6 +473,10 @@ struct MatchMetaOut {
     matches: BTreeMap<u64, MatchMetaEntry>,
     #[serde(default)]
     missing: Vec<u64>,
+    /// Refetch attempts per match id (see fetch_match_meta). Empty in normal
+    /// operation and omitted from the file.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    repairs: BTreeMap<u64, u32>,
 }
 
 fn build_rank_data(
@@ -952,7 +961,10 @@ fn load_match_meta(path: &Path) -> MatchMetaOut {
 /// latency and the id stays pending for a later sync. Any other failure
 /// stops the run. Matches still in flight are retried once after a short
 /// wait — the sync fires right at game exit, when the match may not be
-/// final yet. The stored file is only ever appended to.
+/// final yet. Stored entries are never rewritten, except by the repair
+/// path: a ranked match stored with incomplete rank blocks (the exit-sync
+/// can outrun the rank server's finalization) is refetched and replaced
+/// only when the fresh copy carries more rank blocks.
 async fn fetch_match_meta(
     gc: &steam_vent::GameCoordinator,
     http: &reqwest::Client,
@@ -973,6 +985,21 @@ async fn fetch_match_meta(
         return Ok(());
     }
     let known = meta.matches.len() + meta.missing.len();
+    let slots = META_PER_RUN.min((META_DAILY_BUDGET - fetched_today) as usize);
+    // Repairs first: healing matches the dashboard already shows beats
+    // draining the backlog. Newest-first, attempt-capped (MAX_REPAIR_ATTEMPTS).
+    let mut repairs: Vec<(u64, u32)> = meta
+        .matches
+        .iter()
+        .filter(|(id, e)| {
+            e.rank_interval.unwrap_or(0) > 0
+                && e.players.iter().any(|p| p.rank.is_none())
+                && meta.repairs.get(id).copied().unwrap_or(0) < MAX_REPAIR_ATTEMPTS
+        })
+        .map(|(id, e)| (*id, e.start_time))
+        .collect();
+    repairs.sort_by_key(|&(id, start)| (std::cmp::Reverse(start), std::cmp::Reverse(id)));
+    repairs.truncate(slots);
     // (match_id, start_time) — the age decides whether a Missing outcome is
     // a permanent tombstone or just the publish latency outrunning the sync.
     let pending: Vec<(u64, u32)> = rows
@@ -980,19 +1007,51 @@ async fn fetch_match_meta(
         .filter(|r| {
             !meta.matches.contains_key(&r.match_id) && !meta.missing.contains(&r.match_id)
         })
-        .take(META_PER_RUN.min((META_DAILY_BUDGET - fetched_today) as usize))
+        .take(slots.saturating_sub(repairs.len()))
         .map(|r| (r.match_id, r.start_time))
         .collect();
-    if pending.is_empty() {
+    if pending.is_empty() && repairs.is_empty() {
         eprintln!("match meta: up to date ({known} stored)");
         return Ok(());
     }
     eprintln!(
-        "match meta: fetching {}/{} pending (budget left {})",
+        "match meta: fetching {} repair, {}/{} pending (budget left {})",
+        repairs.len(),
         pending.len(),
         rows.len() - known,
         META_DAILY_BUDGET - fetched_today
     );
+    let rank_blocks = |e: &MatchMetaEntry| {
+        e.players.iter().filter(|p| p.rank.is_some()).count()
+    };
+    for (match_id, _) in &repairs {
+        let stored = rank_blocks(&meta.matches[match_id]);
+        *meta.repairs.entry(*match_id).or_insert(0) += 1;
+        match fetch_one_meta(gc, http, *match_id).await {
+            Ok(MetaOutcome::Ready(entry)) => {
+                let fresh = rank_blocks(&entry);
+                if fresh > stored {
+                    eprintln!(
+                        "match meta: {match_id} repaired (rank blocks {stored}->{fresh} of {})",
+                        entry.players.len()
+                    );
+                    meta.matches.insert(*match_id, entry);
+                } else {
+                    eprintln!(
+                        "match meta: {match_id} refetched, no improvement ({fresh} vs stored {stored}) — kept"
+                    );
+                }
+            }
+            Ok(_) => {
+                eprintln!("match meta: {match_id} not ready/missing — left for a later repair");
+            }
+            Err(e) => {
+                eprintln!("match meta: {match_id} repair failed ({e}) — stopping for this run");
+                break;
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
     let now = now_unix();
     let fresh = |start_time: u32| now.saturating_sub(start_time as u64) < META_FRESH_WINDOW_S;
     let mut in_flight = Vec::new();
